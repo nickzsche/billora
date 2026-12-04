@@ -166,3 +166,26 @@ test("formatMoney: supported currency formats; unsupported never throws", () => 
   assert.doesNotThrow(() => formatMoney(10, "ZZZ"));
   assert.match(formatMoney(Number.NaN, "USD"), /0\.00/);
 });
+
+test("overdue dates use the local calendar across midnight and timezone offsets", (t) => {
+  const previousTZ = process.env.TZ;
+  try {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-05T00:30:00Z") });
+    for (const [tz, expected] of [
+      ["America/Los_Angeles", "2026-12-04"],
+      ["Europe/Istanbul", "2026-12-05"],
+      ["UTC", "2026-12-05"],
+    ] as const) {
+      process.env.TZ = tz;
+      assert.equal(todayISO(), expected, tz);
+      assert.equal(isOverdue({ status: "sent", dueDate: expected }), false, tz);
+      assert.equal(isOverdue({ status: "sent", dueDate: addDaysISO(expected, -1) }), true, tz);
+      assert.equal(isOverdue({ status: "sent", dueDate: addDaysISO(expected, 1) }), false, tz);
+      assert.equal(isOverdue({ status: "sent", dueDate: expected + "\n" }), false, tz);
+    }
+  } finally {
+    if (previousTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTZ;
+    t.mock.timers.reset();
+  }
+});

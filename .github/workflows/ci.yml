@@ -5,6 +5,9 @@ on:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -18,3 +21,4 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run test:integration
+      - run: npm run typecheck
