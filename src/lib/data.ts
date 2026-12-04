@@ -100,6 +100,7 @@ export function generateDueRecurringInvoices(userId: number): number {
         (inv.status === "sent" || inv.status === "paid"),
     );
 
+  return db.transaction(() => {
   let created = 0;
   for (const tpl of templates) {
     const items = db
@@ -172,6 +173,7 @@ export function generateDueRecurringInvoices(userId: number): number {
   }
 
   return created;
+  });
 }
 
 /** Whole days from `from` to `to` (UTC); 0 if either date is invalid or negative. */

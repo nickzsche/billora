@@ -68,3 +68,43 @@ test("invoice edits require a client in the same workspace", async (t) => {
   assert.equal(accepted.status, 200);
   assert.equal((await accepted.json()).invoice.clientId, first.client.id);
 });
+
+test("invalid expenses do not enter the ledger", async (t) => {
+  const call = await start(t, "billora-integration-secret");
+  const signup = await call("/api/auth/register", account("Expenses"));
+  assert.ok(signup.ok);
+  const cookie = signup.headers.get("set-cookie").split(";")[0];
+  for (const body of [
+    null, { amount: true }, { amount: 0.001 }, { amount: -2 },
+    { amount: 10, date: "2026-02-31" }, { amount: 10, date: "2026-12-05\n" },
+  ]) {
+    assert.equal((await call("/api/expenses", body, cookie)).status, 400, JSON.stringify(body));
+  }
+  assert.equal((await call("/api/expenses", { amount: 12.345, date: "2026-12-05" }, cookie)).status, 200);
+  const response = await call("/api/expenses", undefined, cookie, "GET");
+  assert.ok(response.ok);
+  const { expenses } = await response.json();
+  assert.equal(expenses.length, 1);
+  assert.equal(expenses[0].amount, 12.35);
+  assert.equal(expenses[0].date, "2026-12-05");
+  assert.equal((await call("/api/expenses", undefined, cookie, "DELETE")).status, 400);
+});
+
+test("concurrent mark-paid requests remain idempotent", async (t) => {
+  const call = await start(t, "billora-integration-secret");
+  const signup = await call("/api/auth/register", account("Ledger"));
+  assert.ok(signup.ok);
+  const cookie = signup.headers.get("set-cookie").split(";")[0];
+  const clientResponse = await call("/api/clients", { name: "Ledger client" }, cookie);
+  assert.ok(clientResponse.ok);
+  const { client } = await clientResponse.json();
+  const create = await call("/api/invoices", { clientId: client.id, items: [{ description: "Work", quantity: 1, unitPrice: 123 }] }, cookie);
+  assert.ok(create.ok);
+  const { invoice } = await create.json();
+  const path = "/api/invoices/" + invoice.id;
+  const results = await Promise.all(Array.from({ length: 4 }, () => call(path, { action: "mark-paid" }, cookie, "PUT")));
+  for (const result of results) {
+    assert.ok(result.ok);
+    assert.equal((await result.json()).invoice.status, "paid");
+  }
+});

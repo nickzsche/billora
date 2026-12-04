@@ -17,7 +17,7 @@ No external services at runtime. No data leaves your server.
   amounts round half-up to 2 decimals and rates are clamped to a sane 0–100 range.
 - **Auto numbering** — `INV-2026-0001` (configurable prefix + year + zero-padded sequence).
 - Lifecycle **draft → sent → paid**, with **overdue** derived from the due date (never stored).
-- Recording a payment on *mark-paid* writes a `payments` row and flips the status to paid.
+- Recording a payment on *mark-paid* writes a `payments` row and flips the status to paid in a single database transaction. Invoice creation, item replacement and recurring generation also use transactions. Invalid expense dates and amounts below one cent are rejected.
 - Four currencies (USD, EUR, GBP, TRY) per client / per invoice.
 
 ### Clients (CRM)
