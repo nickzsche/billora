@@ -47,21 +47,26 @@ export async function PUT(req: Request, { params }: Params) {
     if (inv.status === "paid") {
       return NextResponse.json({ invoice: inv });
     }
-    const updated = db
-        .update(invoices)
-      .set({ status: "paid" })
-      .where(eq(invoices.id, inv.id))
-      .returning().get();
+    const updated = db.transaction(() => {
+      const current = ownedInvoice(user.id, inv.id);
+      if (!current || current.status === "paid") return current;
+      const paid = db.update(invoices)
+        .set({ status: "paid" })
+        .where(and(eq(invoices.id, inv.id), eq(invoices.userId, user.id)))
+        .returning().get();
     db.insert(payments)
       .values({
         userId: user.id,
         invoiceId: inv.id,
-        amount: inv.total,
-        currency: inv.currency,
+        amount: current.total,
+        currency: current.currency,
         paidAt: todayISO(),
         note: typeof body.note === "string" && body.note.trim() ? body.note.trim() : "Marked as paid",
       })
       .run();
+      return paid;
+    });
+    if (!updated) return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
     return NextResponse.json({ invoice: updated });
   }
 
@@ -98,7 +103,7 @@ export async function PUT(req: Request, { params }: Params) {
   const rawItems = Array.isArray(body.items) ? body.items : [];
   const items: ItemInput[] = rawItems
     .map((it) => {
-      const o = it as Record<string, unknown>;
+      const o = it && typeof it === "object" ? it as Record<string, unknown> : {};
       return {
         description: String(o.description ?? "").trim(),
         quantity: Number(o.quantity) || 0,
@@ -122,7 +127,8 @@ export async function PUT(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Due date cannot be before the issue date" }, { status: 400 });
   }
 
-  const updated = db
+  const updated = db.transaction(() => {
+    const invoice = db
     .update(invoices)
     .set({
       clientId,
@@ -147,6 +153,8 @@ export async function PUT(req: Request, { params }: Params) {
   db.insert(invoiceItems)
     .values(items.map((it, i) => ({ invoiceId: inv.id, ...it, position: i })))
     .run();
+    return invoice;
+  });
 
   return NextResponse.json({ invoice: updated });
 }

@@ -49,7 +49,6 @@ export async function POST(req: Request) {
   }
 
   const s = db.select().from(settings).where(eq(settings.userId, user.id)).get();
-  const number = computeInvoiceNumber(user.id, s?.invoicePrefix);
 
   const totals = computeTotals(items, num(body.taxRate), num(body.discountRate));
   const recurring = Boolean(body.recurring);
@@ -59,7 +58,9 @@ export async function POST(req: Request) {
       : addMonthsISO(dueDate, 1)
     : null;
 
-  const inv = db
+  const inv = db.transaction(() => {
+    const number = computeInvoiceNumber(user.id, s?.invoicePrefix);
+    const invoice = db
     .insert(invoices)
     .values({
       userId: user.id,
@@ -80,12 +81,14 @@ export async function POST(req: Request) {
     .returning().get();
 
   db.insert(invoiceItems)
-    .values(items.map((it, i) => ({ invoiceId: inv.id, ...it, position: i })))
+    .values(items.map((it, i) => ({ invoiceId: invoice.id, ...it, position: i })))
     .run();
 
-  if (inv.status === "paid") {
-    recordPayment(db, inv.id, inv.userId, inv.total, inv.currency);
-  }
+    if (invoice.status === "paid") {
+      recordPayment(db, invoice.id, invoice.userId, invoice.total, invoice.currency);
+    }
+    return invoice;
+  });
 
   return NextResponse.json({ invoice: inv });
 }
