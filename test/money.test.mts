@@ -16,6 +16,12 @@ import {
 
 /* ------------------------------ invoice totals ---------------------------- */
 
+test("invoice dates reject trailing text, timestamps and newlines", () => {
+  for (const suffix of ["abc", "T00:00:00Z", "\n"]) {
+    assert.equal(isValidISODate("2026-12-05" + suffix), false);
+  }
+});
+
 test("computeTotals: discount then tax on the discounted base", () => {
   const t = computeTotals([{ description: "Work", quantity: 2, unitPrice: 100 }], 20, 10);
   assert.deepEqual(t, {

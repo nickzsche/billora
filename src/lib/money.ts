@@ -49,8 +49,7 @@ export function isOverdue(invoice: { status: string; dueDate: string }): boolean
   if (invoice.status !== "sent") return false;
   const due = parseISODate(invoice.dueDate);
   if (!due) return false;
-  // overdue once the due date's end-of-day has passed
-  return due.getTime() + 24 * 60 * 60 * 1000 - 1 < Date.now();
+  return invoice.dueDate < todayISO();
 }
 
 /** Display status: overdue wins over sent. */
@@ -62,7 +61,7 @@ export function displayStatus(
 
 /** Parse a `YYYY-MM-DD` string to a UTC-midnight Date, or null if malformed. */
 export function parseISODate(iso: string | null | undefined): Date | null {
-  if (typeof iso !== "string") return null;
+  if (typeof iso !== "string" || iso.length !== 10) return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
   if (!m) return null;
   const d = new Date(`${m[1]}-${m[2]}-${m[3]}T00:00:00Z`);

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb, ensureSeeded } from "@/db";
 import { settings, users } from "@/db/schema";
-import { createSessionToken, hashPassword, setSessionCookie } from "@/lib/auth";
+import { sessionKey, createSessionToken, hashPassword, setSessionCookie } from "@/lib/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +12,7 @@ const FREE_CLIENT_LIMIT = 3;
 
 /** POST /api/auth/register */
 export async function POST(req: Request) {
+  if (!sessionKey()) return NextResponse.json({ error: "Authentication is not configured" }, { status: 503 });
   ensureSeeded();
   let body: { email?: string; password?: string; name?: string };
   try {

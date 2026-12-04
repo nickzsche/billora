@@ -14,11 +14,18 @@ import { users } from "@/db/schema";
 const COOKIE_NAME = "billora_session";
 const SESSION_DAYS = 30;
 
+const developmentSecret = "billora-dev-secret-do-not-use-in-production";
+
+export function sessionKey(): string | undefined {
+  const configured = process.env.AUTH_SECRET || process.env.AUTH_SECRET_FILE_CONTENTS;
+  if (process.env.NODE_ENV !== "production") return configured || developmentSecret;
+  if (!configured?.trim() || configured === developmentSecret || configured === "change-me-to-a-long-random-string") return undefined;
+  return configured;
+}
+
 function secret(): Uint8Array {
-  const raw =
-    process.env.AUTH_SECRET ||
-    process.env.AUTH_SECRET_FILE_CONTENTS ||
-    "billora-dev-secret-do-not-use-in-production";
+  const raw = sessionKey();
+  if (!raw) throw new Error("Configure AUTH_SECRET before enabling sessions.");
   return new TextEncoder().encode(raw);
 }
 
@@ -44,7 +51,7 @@ export async function setSessionCookie(token: string): Promise<void> {
   store.set(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: false,
+    secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: SESSION_DAYS * 24 * 60 * 60,
   });

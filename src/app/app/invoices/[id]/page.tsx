@@ -30,7 +30,7 @@ export default async function InvoiceDetailPage({
     .get();
   if (!inv) notFound();
 
-  const client = db.select().from(clients).where(eq(clients.id, inv.clientId)).get();
+  const client = db.select().from(clients).where(and(eq(clients.id, inv.clientId), eq(clients.userId, user.id))).get();
   const items = db
     .select()
     .from(invoiceItems)

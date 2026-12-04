@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { eq, and } from "drizzle-orm";
 import { getDb } from "@/db";
-import { invoiceItems, invoices, payments } from "@/db/schema";
+import { clients, invoiceItems, invoices, payments } from "@/db/schema";
 import { getSessionUser } from "@/lib/auth";
 import { computeTotals, todayISO, addMonthsISO, isValidISODate } from "@/lib/money";
 
@@ -88,6 +88,13 @@ export async function PUT(req: Request, { params }: Params) {
   }
 
   // ---- full edit ----
+  const clientId = Number(body.clientId ?? inv.clientId);
+  const client = Number.isSafeInteger(clientId) && db.select({ id: clients.id })
+    .from(clients).where(and(eq(clients.id, clientId), eq(clients.userId, user.id))).get();
+  if (!client) {
+    return NextResponse.json({ error: "Pick a valid client for this invoice" }, { status: 400 });
+  }
+
   const rawItems = Array.isArray(body.items) ? body.items : [];
   const items: ItemInput[] = rawItems
     .map((it) => {
@@ -118,7 +125,7 @@ export async function PUT(req: Request, { params }: Params) {
   const updated = db
     .update(invoices)
     .set({
-      clientId: Number(body.clientId ?? inv.clientId),
+      clientId,
       issueDate,
       dueDate,
       currency: str(body.currency, inv.currency),
